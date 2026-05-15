@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sticker Match</title>
+  <style>
+    :root { --bg:#0b1020; --card:#121a33; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Arial,sans-serif; background:radial-gradient(circle at 20% 0%, #1e293b, #020617 60%); color:#fff; min-height:100vh; display:flex; justify-content:center; align-items:center; }
+    .app { width:min(480px, 95vw); background:rgba(15,23,42,.9); border:1px solid rgba(255,255,255,.12); border-radius:24px; padding:14px; box-shadow:0 20px 45px rgba(0,0,0,.5); }
+    .top { display:flex; justify-content:space-between; gap:10px; align-items:center; }
+    .pill { background:#1e293b; border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:8px 12px; }
+    .timer{ font-size:28px; font-weight:700; }
+    .bar { margin:12px 0; height:12px; border-radius:999px; background:#334155; overflow:hidden; }
+    .bar > div { height:100%; background:linear-gradient(90deg,#fde047,#f59e0b); width:0%; transition:width .25s; }
+    .field { position:relative; height:58vh; min-height:420px; background:rgba(15,23,42,.65); border:1px solid rgba(255,255,255,.09); border-radius:18px; overflow:hidden; }
+    .item { position:absolute; width:56px; height:56px; border-radius:14px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.06); display:grid; place-items:center; font-size:34px; cursor:pointer; user-select:none; transition:transform .12s, box-shadow .12s; }
+    .item:hover { transform:scale(1.06); box-shadow:0 6px 18px rgba(0,0,0,.35); }
+    .item.hint { outline:3px solid var(--warn); }
+    .tray { margin-top:12px; display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+    .slot { height:54px; border-radius:12px; border:1px dashed rgba(255,255,255,.25); background:rgba(2,6,23,.45); display:grid; place-items:center; font-size:30px; }
+    .controls{ display:flex; gap:8px; margin-top:12px; }
+    button{ flex:1; border:none; border-radius:12px; padding:10px 12px; color:white; font-weight:700; cursor:pointer; }
+    .b1{ background:#2563eb; } .b2{ background:#0891b2; } .b3{ background:#475569; }
+    .modal{ position:fixed; inset:0; background:rgba(2,6,23,.75); display:none; place-items:center; }
+    .modal.show{ display:grid; }
+    .panel{ background:white; color:#0f172a; border-radius:18px; padding:20px; width:min(380px,90vw); text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div class="pill">Уровень: <b id="level">1</b></div>
+      <div class="pill timer" id="timer">02:30</div>
+      <div class="pill">Счёт: <b id="score">0</b></div>
+    </div>
+    <div class="bar"><div id="progress"></div></div>
+    <div id="field" class="field"></div>
+    <div id="tray" class="tray"></div>
+    <div class="controls">
+      <button class="b1" id="hintBtn">Подсказка (3)</button>
+      <button class="b2" id="freezeBtn">Пауза времени (3)</button>
+      <button class="b3" id="restartBtn">Рестарт</button>
+    </div>
+  </div>
+
+  <div id="modal" class="modal"><div class="panel"><h2 id="result"></h2><p id="summary"></p><button class="b1" id="nextBtn">Следующий уровень</button></div></div>
+
+<script>
+(() => {
+  const EMOJIS = ["🦆","🍏","🍩","✈️","📷","🐱","🍉","🏀","☕","🧀","🍓","⏰","🥨","🎮","🌵","🍦"];
+  const PAIRS = 16, MAX_TRAY = 6, START_TIME = 150;
+  let level=1,time=START_TIME,score=0,matched=0,hints=3,freezes=3,freezeUntil=0,timerId=null;
+  let items=[], tray=[];
+
+  const $ = id => document.getElementById(id);
+  const field=$("field"), trayEl=$("tray"), progress=$("progress"), timerEl=$("timer"), scoreEl=$("score"), levelEl=$("level");
+
+  function fmt(s){ return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
+  function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+  function build(){
+    const picked=shuffle([...EMOJIS]).slice(0,PAIRS);
+    const arr=[];
+    picked.forEach((e,idx)=>{arr.push({id:`${idx}-a`,t:idx,e},{id:`${idx}-b`,t:idx,e});});
+    items=shuffle(arr).map((it,z)=>({...it,x:Math.random()*82+4,y:Math.random()*72+4,r:Math.random()*40-20,z}));
+  }
+
+  function render(){
+    levelEl.textContent=level; scoreEl.textContent=score; timerEl.textContent=fmt(time);
+    progress.style.width=((matched/PAIRS)*100)+"%";
+    field.innerHTML="";
+    items.forEach(it=>{ const b=document.createElement("button"); b.className="item"; b.textContent=it.e; b.style.left=it.x+"%"; b.style.top=it.y+"%"; b.style.transform=`rotate(${it.r}deg)`; b.style.zIndex=it.z; b.onclick=()=>pick(it.id); field.appendChild(b); });
+    trayEl.innerHTML="";
+    for(let i=0;i<MAX_TRAY;i++){ const d=document.createElement("div"); d.className="slot"; d.textContent=tray[i]?.e||""; trayEl.appendChild(d);}    
+    $("hintBtn").textContent=`Подсказка (${hints})`; $("freezeBtn").textContent=`Пауза времени (${freezes})`;
+  }
+
+  function pick(id){
+    const idx=items.findIndex(x=>x.id===id); if(idx<0||tray.length>=MAX_TRAY) return;
+    const it=items.splice(idx,1)[0]; tray.push(it);
+    const same=tray.filter(x=>x.t===it.t);
+    if(same.length>=2){
+      const a=same[0].id,b=same[1].id;
+      setTimeout(()=>{ tray=tray.filter(x=>x.id!==a&&x.id!==b); matched++; score+=125; checkWin(); render(); },180);
+    }
+    render();
+  }
+
+  function checkWin(){ if(matched===PAIRS){ end(true); } }
+  function end(win){ clearInterval(timerId); $("modal").classList.add("show"); $("result").textContent=win?"Победа!":"Время вышло"; $("summary").textContent=`Счёт: ${score}`; }
+
+  function start(){
+    clearInterval(timerId); time=START_TIME; score=0; matched=0; tray=[]; hints=3; freezes=3; freezeUntil=0; build(); render();
+    timerId=setInterval(()=>{ if(Date.now()<freezeUntil) return; time--; if(time<=0){ time=0; render(); end(false);} render(); },1000);
+  }
+
+  $("hintBtn").onclick=()=>{
+    if(hints<=0) return; hints--;
+    const counts={}; items.forEach(i=>counts[i.t]=(counts[i.t]||0)+1);
+    const t=Number(Object.keys(counts).find(k=>counts[k]>=2));
+    [...field.children].forEach((el,i)=>{ if(items[i].t===t){ el.classList.add("hint"); setTimeout(()=>el.classList.remove("hint"),900); } });
+    render();
+  };
+  $("freezeBtn").onclick=()=>{ if(freezes<=0) return; freezes--; freezeUntil=Date.now()+7000; render(); };
+  $("restartBtn").onclick=start;
+  $("nextBtn").onclick=()=>{ $("modal").classList.remove("show"); level++; start(); };
+
+  start();
+})();
+</script>
+</body>
+</html>
