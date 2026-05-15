@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sticker Match</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #313a76, #171930 55%);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .app {
+      width: min(560px, 100%);
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 18px;
+      padding: 18px;
+      backdrop-filter: blur(8px);
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .stats { opacity: .9; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: #7f7bff;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .grid {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .card {
+      aspect-ratio: 1;
+      border: 0;
+      border-radius: 12px;
+      font-size: clamp(28px, 5vw, 44px);
+      background: #23274f;
+      color: transparent;
+      cursor: pointer;
+      transition: transform .15s ease, background .2s ease;
+    }
+    .card:hover { transform: translateY(-2px); }
+    .card.open, .card.matched {
+      background: #f6f1ff;
+      color: #1d1d1d;
+      cursor: default;
+    }
+    .card.matched { background: #d5ffde; }
+    .message { margin-top: 14px; min-height: 24px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="row">
+      <div>
+        <h1>Sticker Match</h1>
+        <div class="stats">Найди все пары стикеров</div>
+      </div>
+      <button id="resetBtn">Новая игра</button>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <div>Ходы: <strong id="moves">0</strong></div>
+      <div>Пары: <strong id="pairs">0</strong>/8</div>
+    </div>
+
+    <section id="grid" class="grid" aria-label="Игровое поле"></section>
+    <div id="message" class="message"></div>
+  </main>
+
+  <script>
+    const stickers = ['🐶','🐱','🦊','🐼','🐸','🐵','🐰','🦁'];
+    const grid = document.getElementById('grid');
+    const movesEl = document.getElementById('moves');
+    const pairsEl = document.getElementById('pairs');
+    const msg = document.getElementById('message');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let moves = 0;
+    let pairs = 0;
+    let opened = [];
+    let locked = false;
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function buildGame() {
+      moves = 0;
+      pairs = 0;
+      opened = [];
+      locked = false;
+      movesEl.textContent = '0';
+      pairsEl.textContent = '0';
+      msg.textContent = '';
+
+      const deck = shuffle([...stickers, ...stickers]);
+      grid.innerHTML = '';
+
+      deck.forEach((icon, idx) => {
+        const card = document.createElement('button');
+        card.className = 'card';
+        card.type = 'button';
+        card.dataset.icon = icon;
+        card.dataset.index = idx;
+        card.textContent = icon;
+        card.addEventListener('click', onCardClick);
+        grid.appendChild(card);
+      });
+    }
+
+    function onCardClick(e) {
+      const card = e.currentTarget;
+      if (locked || card.classList.contains('open') || card.classList.contains('matched')) return;
+
+      card.classList.add('open');
+      opened.push(card);
+
+      if (opened.length < 2) return;
+
+      moves++;
+      movesEl.textContent = String(moves);
+
+      const [a, b] = opened;
+      if (a.dataset.icon === b.dataset.icon) {
+        a.classList.remove('open');
+        b.classList.remove('open');
+        a.classList.add('matched');
+        b.classList.add('matched');
+        opened = [];
+        pairs++;
+        pairsEl.textContent = String(pairs);
+
+        if (pairs === stickers.length) {
+          msg.textContent = `Победа! Все пары собраны за ${moves} ходов 🎉`;
+        }
+      } else {
+        locked = true;
+        setTimeout(() => {
+          a.classList.remove('open');
+          b.classList.remove('open');
+          opened = [];
+          locked = false;
+        }, 700);
+      }
+    }
+
+    resetBtn.addEventListener('click', buildGame);
+    buildGame();
+  </script>
+</body>
+</html>
